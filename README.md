@@ -16,6 +16,20 @@ Explore the AI-assisted chest X-ray analysis interface and its prediction, Grad-
 
 ---
 
+## Application Screenshots
+
+### Home Page
+![PneumoScan Home Page](/docs/screenshots/home-page.png)
+
+### Prediction Results
+![PneumoScan Prediction Results](/docs/screenshots/prediction-result.png)
+
+### Grad-CAM Visualization
+![PneumoScan Grad-CAM Visualization](/docs/screenshots/gradcam-visualization.png)
+
+### Feedback Section
+![PneumoScan Feedback Section](/docs/screenshots/feedback-section.png)
+
 ## Project Highlights
 
 - Binary chest X-ray classification: `NORMAL` or `PNEUMONIA`.
