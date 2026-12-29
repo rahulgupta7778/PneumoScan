@@ -938,6 +938,8 @@ Pneumonia Detection/
 │
 ├── .env
 ├── .gitignore
+├── docs/screenshots/
+├── .env.example
 ├── final_model_comparison.csv
 ├── final_model_selection.json
 ├── gradcam_utils.py
