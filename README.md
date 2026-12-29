@@ -160,6 +160,37 @@ Pnuemonia Detection/
 - `*_results/` — saved model files and experiment/evaluation artifacts.
 - `DOCUMENTATION.md` — detailed project notes and learning reference.
 
+## System Architecture
+
+The following diagram illustrates the overall architecture of PneumoScan, including the frontend, backend, deep-learning models, Grad-CAM visualization, database, and image storage.
+
+flowchart TD
+    A[User] --> B[Web Browser]
+    B --> C[Frontend<br/>HTML, CSS, JavaScript]
+
+    C <--> D[FastAPI Backend]
+
+    D --> E[Image Upload Validation]
+    E --> F[Model-Specific Preprocessing]
+
+    F --> G[MobileNetV2<br/>Primary Model]
+    F --> H[Baseline CNN<br/>Comparison Model]
+    F --> I[ResNet50<br/>Comparison Model]
+
+    G --> J[Prediction Results]
+    H --> J
+    I --> J
+
+    G --> K[Grad-CAM Generation]
+
+    D --> L[Local Image Storage]
+    D --> M[(MySQL Database)]
+
+    J --> C
+    K --> C
+    M --> D
+
+
 ## Setup and Run Locally
 
 ### 1. Clone the repository
