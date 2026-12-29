@@ -164,18 +164,19 @@ Pnuemonia Detection/
 
 The following diagram illustrates the overall architecture of PneumoScan, including the frontend, backend, deep-learning models, Grad-CAM visualization, database, and image storage.
 
+```mermaid
 flowchart TD
     A[User] --> B[Web Browser]
-    B --> C[Frontend<br/>HTML, CSS, JavaScript]
+    B --> C[Frontend: HTML, CSS, JavaScript]
 
     C <--> D[FastAPI Backend]
 
     D --> E[Image Upload Validation]
     E --> F[Model-Specific Preprocessing]
 
-    F --> G[MobileNetV2<br/>Primary Model]
-    F --> H[Baseline CNN<br/>Comparison Model]
-    F --> I[ResNet50<br/>Comparison Model]
+    F --> G[MobileNetV2: Primary Model]
+    F --> H[Baseline CNN: Comparison Model]
+    F --> I[ResNet50: Comparison Model]
 
     G --> J[Prediction Results]
     H --> J
@@ -189,7 +190,7 @@ flowchart TD
     J --> C
     K --> C
     M --> D
-
+```
 
 ## Setup and Run Locally
 
