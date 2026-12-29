@@ -157,6 +157,8 @@ Pnuemonia Detection/
 ├── docs/screenshots/
 ├── requirements_tf210.txt
 ├── .env.example
+├── Dockerfile
+├── .dockerignore
 ├── .gitignore
 ├── LICENSE
 ├── DOCUMENTATION.md

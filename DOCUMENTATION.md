@@ -939,6 +939,8 @@ Pneumonia Detection/
 ├── .env
 ├── .gitignore
 ├── docs/screenshots/
+├── Dockerfile
+├── .dockerignore
 ├── .env.example
 ├── final_model_comparison.csv
 ├── final_model_selection.json
