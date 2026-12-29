@@ -1,0 +1,7 @@
+{
+    "training_time_minutes": 26.72,
+    "epochs_completed": 10,
+    "best_validation_accuracy": 0.9553264379501343,
+    "best_validation_auc": 0.9856027364730835,
+    "best_validation_loss": 0.12224496155977249
+}

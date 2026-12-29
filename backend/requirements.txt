@@ -1,0 +1,9 @@
+tensorflow==2.10.0
+fastapi
+uvicorn[standard]
+python-multipart
+mysql-connector-python
+numpy==1.23.5
+opencv-python==4.8.1.78
+pandas
+python-dotenv

@@ -1,0 +1,87 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Python virtual environments
+.venv/
+.venv_tf210/
+venv/
+env/
+
+# Python cache files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Jupyter Notebook
+.ipynb_checkpoints/
+
+# VS Code settings
+.vscode/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Dataset files
+datasets/chest_xray/
+
+# Temporary and log files
+*.log
+logs/
+temp/
+tmp/
+
+# Python build artifacts
+build/
+dist/
+*.egg-info/
+
+# Generated runtime storage
+backend/storage/uploads/
+backend/storage/gradcam/
+
+# Large generated project structure listing
+project_structure.txt
+
+# Additional generated files
+*.tmp
+*.bak
+
+# Local database backups
+*.sql
+*.sqlite3
+*.db
+
+# Large generated project structure listing
+project_structure.txt
+
+# Temporary and backup files
+*.tmp
+*.bak
+
+# Local database backups
+*.sql
+*.sqlite3
+*.db
+
+# Large generated project structure listing
+project_structure.txt
+
+# Intermediate model checkpoints
+baseline_cnn_results/baseline_cnn_gpu_best.keras
+mobilenetv2_results/mobilenetv2_stage1_best.keras
+mobilenetv2_results/mobilenetv2_stage2_best.keras
+resnet50_results/resnet50_stage1_best.keras
+resnet50_results/resnet50_stage2_best.keras
+
+# Temporary and backup files
+*.tmp
+*.bak
+
+# Local database backups
+*.sql
+*.sqlite3
+*.db

@@ -1,0 +1,4 @@
+{
+    "selected_model": "MobileNetV2",
+    "reason": "Best overall balance of accuracy, precision, recall and F1-score, with 11 false negatives."
+}
