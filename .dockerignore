@@ -1,0 +1,52 @@
+﻿# Python environments and cache
+.venv/
+.venv_tf210/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Git
+.git/
+.gitattributes
+
+# Private configuration
+.env
+.env.*
+
+# Keep the example environment file
+!.env.example
+
+# Datasets and notebooks
+datasets/
+Notebooks/
+.ipynb_checkpoints/
+
+# Documentation and development files
+docs/
+*.md
+project_structure.txt
+show_structure.py
+
+# Training outputs and intermediate checkpoints
+gradcam_results/
+manifests/
+baseline_cnn_results/*
+!baseline_cnn_results/baseline_cnn_final.keras
+
+mobilenetv2_results/*
+!mobilenetv2_results/mobilenetv2_final_model.keras
+
+resnet50_results/*
+!resnet50_results/resnet50_final_model.keras
+
+# Generated files and temporary data
+*.log
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+
+# Uploaded images and generated Grad-CAM files
+backend/storage/uploads/
+backend/storage/gradcam/
