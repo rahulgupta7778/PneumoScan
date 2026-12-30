@@ -9,13 +9,25 @@ load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 def get_db_connection():
     try:
-        connection = mysql.connector.connect(
-            host=os.getenv("MYSQL_HOST"),
-            port=int(os.getenv("MYSQL_PORT", 3306)),
-            user=os.getenv("MYSQL_USER"),
-            password=os.getenv("MYSQL_PASSWORD"),
-            database=os.getenv("MYSQL_DATABASE")
-        )
+        db_config = {
+            "host": os.getenv("MYSQL_HOST"),
+            "port": int(os.getenv("MYSQL_PORT", 3306)),
+            "user": os.getenv("MYSQL_USER"),
+            "password": os.getenv("MYSQL_PASSWORD"),
+            "database": os.getenv("MYSQL_DATABASE")
+        }
+
+        # Enable TLS verification when a CA certificate is provided
+        ssl_ca = os.getenv("MYSQL_SSL_CA")
+
+        if ssl_ca:
+            db_config.update({
+                "ssl_ca": ssl_ca,
+                "ssl_verify_cert": True,
+                "ssl_verify_identity": True
+            })
+
+        connection = mysql.connector.connect(**db_config)
 
         return connection
 
@@ -134,7 +146,7 @@ def get_prediction_image_path(prediction_id):
     cursor = connection.cursor(dictionary=True)
 
     query = """
-        SELECT image_path
+        SELECT image_path, gradcam_path
         FROM predictions
         WHERE prediction_id = %s
     """

@@ -2,34 +2,48 @@ import os
 import uuid
 import cv2
 import numpy as np
+
 from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
-from backend.prediction import predict_image
-from backend.database import save_prediction
+
 from pydantic import BaseModel
 from typing import Optional, Literal
+
+from backend.prediction import (
+    predict_image,
+    predict_with_secondary_models
+)
+
 from backend.database import (
     save_prediction,
     save_feedback,
     save_model_predictions,
     get_prediction_image_path
 )
-from backend.prediction import predict_with_secondary_models
-from fastapi.responses import FileResponse
+
+from backend.storage import (
+    upload_file,
+    download_file,
+    delete_file
+)
+
+
 MAX_UPLOAD_SIZE = 10 * 1024 * 1024  # 10 MB
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-UPLOAD_DIR = os.path.join(BASE_DIR, "storage", "uploads")
-GRADCAM_DIR = os.path.join(BASE_DIR, "storage", "gradcam")
+FRONTEND_DIR = os.path.abspath(
+    os.path.join(BASE_DIR, "..", "frontend")
+)
 
-os.makedirs(UPLOAD_DIR, exist_ok=True)
-os.makedirs(GRADCAM_DIR, exist_ok=True)
 
 app = FastAPI(
     title="Pneumonia Detection API",
     description="Chest X-ray classification using deep learning.",
     version="1.0.0"
 )
+
 
 class FeedbackRequest(BaseModel):
     prediction_id: str
@@ -38,16 +52,6 @@ class FeedbackRequest(BaseModel):
         Literal["NORMAL", "PNEUMONIA"]
     ] = None
 
-app.mount(
-    "/static",
-    StaticFiles(directory=os.path.join(BASE_DIR, "storage")),
-    name="static"
-)
-
-
-FRONTEND_DIR = os.path.abspath(
-    os.path.join(BASE_DIR, "..", "frontend")
-)
 
 app.mount(
     "/frontend",
@@ -55,11 +59,13 @@ app.mount(
     name="frontend"
 )
 
+
 @app.get("/")
 def home():
     return FileResponse(
-        os.path.join(BASE_DIR, "..", "frontend", "index.html")
+        os.path.join(FRONTEND_DIR, "index.html")
     )
+
 
 @app.post("/predict")
 async def predict(file: UploadFile = File(...)):
@@ -72,7 +78,6 @@ async def predict(file: UploadFile = File(...)):
             detail="Only JPEG and PNG images are supported."
         )
 
-    # Read image with size restriction
     image_bytes = await file.read(MAX_UPLOAD_SIZE + 1)
 
     if not image_bytes:
@@ -110,7 +115,7 @@ async def predict(file: UploadFile = File(...)):
     if image_array is None:
         raise HTTPException(
             status_code=400,
-            detail="Unable to decode image. Please upload a valid image."
+            detail="Unable to decode image."
         )
 
     prediction_id = str(uuid.uuid4())
@@ -126,15 +131,11 @@ async def predict(file: UploadFile = File(...)):
 
     extension = ".png" if file.content_type == "image/png" else ".jpg"
 
-    image_filename = prediction_id + extension
-    gradcam_filename = prediction_id + "_gradcam.png"
+    # Supabase object paths
+    image_path = f"uploads/{prediction_id}{extension}"
+    gradcam_path = f"gradcam/{prediction_id}_gradcam.png"
 
-    image_path = os.path.join(UPLOAD_DIR, image_filename)
-    gradcam_path = os.path.join(GRADCAM_DIR, gradcam_filename)
-
-    with open(image_path, "wb") as image_file:
-        image_file.write(image_bytes)
-
+    # Prepare Grad-CAM image
     overlay = result["gradcam"]["overlay"]
 
     overlay_bgr = cv2.cvtColor(
@@ -142,25 +143,129 @@ async def predict(file: UploadFile = File(...)):
         cv2.COLOR_RGB2BGR
     )
 
-    cv2.imwrite(gradcam_path, overlay_bgr)
-
-    save_prediction(
-        prediction_id=prediction_id,
-        image_path=image_path,
-        gradcam_path=gradcam_path,
-        predicted_class=result["predicted_class"],
-        confidence=result["confidence"],
-        pneumonia_probability=result["pneumonia_probability"]
+    success, encoded_overlay = cv2.imencode(
+        ".png",
+        overlay_bgr
     )
+
+    if not success:
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to encode Grad-CAM image."
+        )
+
+    gradcam_bytes = encoded_overlay.tobytes()
+
+    try:
+        # Upload original X-ray
+        upload_file(
+            image_path,
+            image_bytes,
+            file.content_type
+        )
+
+        # Upload Grad-CAM image
+        upload_file(
+            gradcam_path,
+            gradcam_bytes,
+            "image/png"
+        )
+
+        # Save prediction and Supabase paths in MySQL
+        save_prediction(
+            prediction_id=prediction_id,
+            image_path=image_path,
+            gradcam_path=gradcam_path,
+            predicted_class=result["predicted_class"],
+            confidence=result["confidence"],
+            pneumonia_probability=result["pneumonia_probability"]
+        )
+
+    except Exception as error:
+
+        # Clean up partially uploaded files
+        for path in [image_path, gradcam_path]:
+            try:
+                delete_file(path)
+            except Exception:
+                pass
+
+        raise HTTPException(
+            status_code=500,
+            detail=f"Unable to save prediction: {str(error)}"
+        )
 
     return {
         "prediction_id": prediction_id,
         "predicted_class": result["predicted_class"],
         "confidence": result["confidence"],
         "pneumonia_probability": result["pneumonia_probability"],
-        "image_url": f"/static/uploads/{image_filename}",
-        "gradcam_url": f"/static/gradcam/{gradcam_filename}"
+        "image_url": f"/images/{prediction_id}",
+        "gradcam_url": f"/gradcam/{prediction_id}"
     }
+
+
+@app.get("/images/{prediction_id}")
+def get_original_image(prediction_id: str):
+
+    prediction_record = get_prediction_image_path(prediction_id)
+
+    if not prediction_record:
+        raise HTTPException(
+            status_code=404,
+            detail="Prediction ID not found."
+        )
+
+    image_path = prediction_record["image_path"]
+
+    try:
+        image_bytes = download_file(image_path)
+
+    except Exception:
+        raise HTTPException(
+            status_code=404,
+            detail="Original image not found in storage."
+        )
+
+    media_type = (
+        "image/png"
+        if image_path.lower().endswith(".png")
+        else "image/jpeg"
+    )
+
+    return Response(
+        content=image_bytes,
+        media_type=media_type
+    )
+
+
+@app.get("/gradcam/{prediction_id}")
+def get_gradcam_image(prediction_id: str):
+
+    prediction_record = get_prediction_image_path(prediction_id)
+
+    if not prediction_record:
+        raise HTTPException(
+            status_code=404,
+            detail="Prediction ID not found."
+        )
+
+    gradcam_path = prediction_record["gradcam_path"]
+
+    try:
+        image_bytes = download_file(gradcam_path)
+
+    except Exception:
+        raise HTTPException(
+            status_code=404,
+            detail="Grad-CAM image not found in storage."
+        )
+
+    return Response(
+        content=image_bytes,
+        media_type="image/png"
+    )
+
 
 @app.post("/feedback")
 def submit_feedback(feedback: FeedbackRequest):
@@ -199,11 +304,19 @@ def submit_feedback(feedback: FeedbackRequest):
             "secondary_models_run": False
         }
 
+    # Retrieve original X-ray from Supabase
     image_path = prediction_record["image_path"]
 
-    with open(image_path, "rb") as image_file:
-        image_bytes = image_file.read()
+    try:
+        image_bytes = download_file(image_path)
 
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to retrieve original image from storage."
+        )
+
+    # Run secondary models
     secondary_results = predict_with_secondary_models(
         image_bytes
     )
