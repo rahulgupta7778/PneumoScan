@@ -22,8 +22,8 @@
 14. [How Image Prediction Works](#14-how-image-prediction-works)
 15. [Model Loading](#15-model-loading)
 16. [Frontend](#16-frontend)
-17. [MySQL Database](#17-mysql-database)
-18. [Feedback and Secondary Model Workflow](#18-feedback-and-secondary-model-workflow)
+17. [TiDB Database and Supabase Storage](#17-tidb-database-and-supabase-storage)
+18. [Feedback Workflow](#18-feedback-workflow)
 19. [Complete Application Workflow](#19-complete-application-workflow)
 20. [Project Directory Structure](#20-project-directory-structure)
 21. [Environment Setup and Running the Project](#21-environment-setup-and-running-the-project)
@@ -42,7 +42,7 @@
 - **NORMAL**
 - **PNEUMONIA**
 
-The project was developed as an end-to-end machine-learning application. It does not stop after training a model in a notebook. The trained models are connected to a backend API, a web interface, an image-explanation method called Grad-CAM, and a MySQL database.
+The project was developed as an end-to-end machine-learning application. It does not stop after training a model in a notebook. The selected MobileNetV2 model is connected to a FastAPI backend, a browser-based interface, Grad-CAM, Supabase Storage for image assets, and TiDB Cloud (a MySQL-compatible database) for structured records.
 
 The main idea is to let a user upload a chest X-ray image and receive a model-generated classification. The application also displays a Grad-CAM visualization to provide a visual indication of image regions that influenced the primary model's output.
 
@@ -52,7 +52,7 @@ Three models were trained and evaluated:
 2. MobileNetV2
 3. ResNet50
 
-MobileNetV2 was selected as the primary model because it achieved a strong balance of test performance in the experiments. The other two models are used as secondary models in the feedback workflow.
+MobileNetV2 was selected as the primary model because it achieved a strong balance of test performance in the experiments. It is the only model loaded for live application inference. Baseline CNN and ResNet50 remain part of offline model development and comparison; they are not called by the deployed application.
 
 **Important:** This is an educational and research prototype. It is not a medical device and must not be used to diagnose, rule out, or treat pneumonia.
 
@@ -61,19 +61,18 @@ MobileNetV2 was selected as the primary model because it achieved a strong balan
 The application supports the following workflow:
 
 1. A user opens the PneumoScan web interface.
-2. The user uploads a chest X-ray image in JPEG or PNG format.
-3. The FastAPI backend receives and validates the upload.
-4. The image is preprocessed to the input format expected by the model.
-5. MobileNetV2 produces the primary prediction.
-6. The application calculates the predicted class, confidence and pneumonia probability.
-7. Grad-CAM generates a heatmap and overlay for visual interpretation.
-8. The uploaded image, Grad-CAM output and prediction information are saved.
-9. The prediction is recorded in MySQL.
-10. The user can indicate whether the prediction appears correct.
-11. If the user reports that the prediction is incorrect and provides a suggested class, the Baseline CNN and ResNet50 are also run.
-12. The secondary model outputs are saved and returned to the interface.
+2. The user uploads a JPEG or PNG chest X-ray image (maximum 10 MB).
+3. The FastAPI backend validates the upload.
+4. The image is preprocessed to the 224 × 224 RGB input expected by MobileNetV2.
+5. The cached MobileNetV2 model produces the primary prediction.
+6. The backend derives the predicted class, selected-class confidence, and pneumonia probability.
+7. Grad-CAM generates a heatmap/overlay for the primary prediction.
+8. The original image and Grad-CAM output are uploaded to the Supabase Storage bucket `pneumoscan-images`.
+9. The prediction metadata and Supabase object paths are saved in TiDB Cloud.
+10. The frontend displays the prediction and visualization.
+11. The user may submit feedback, which is validated and saved in TiDB. Feedback does not trigger any additional model inference.
 
-The user's suggested class is feedback, not verified medical ground truth. Agreement between models also does not prove that a prediction is medically correct.
+The user's suggested class is feedback, not verified medical ground truth. Feedback is not used to retrain the model or establish a medically confirmed label.
 
 # 3. Problem Statement and Objective
 
@@ -91,10 +90,11 @@ The project aims to:
 - Train multiple deep-learning models for binary image classification.
 - Compare their performance using appropriate evaluation metrics.
 - Select a primary model based on experimental results.
-- make the trained model available through an API.
+- make the selected trained model available through an API.
 - Build a web interface for image submission and result display.
 - Generate Grad-CAM visualizations for the primary model.
-- Store prediction records and user feedback in MySQL.
+- Store prediction records and user feedback in TiDB Cloud (MySQL-compatible).
+- Store original X-ray images and Grad-CAM outputs in Supabase Storage.
 - Demonstrate a complete machine-learning application workflow.
 
 # 4. Technology Stack
@@ -108,8 +108,9 @@ The project aims to:
 | HTML | Frontend page structure |
 | CSS | Frontend styling and responsive layout |
 | JavaScript | Frontend interactions and API communication |
-| MySQL | Storing prediction, feedback and secondary-model records |
-| mysql-connector-python | Connecting Python code to MySQL |
+| TiDB Cloud | MySQL-compatible storage for prediction and feedback records |
+| Supabase Storage | Object storage for uploaded X-rays and Grad-CAM outputs |
+| mysql-connector-python | Connecting Python code to TiDB using the MySQL protocol |
 | OpenCV | Image handling and saving Grad-CAM output |
 | NumPy | Numerical operations |
 | Pandas | Working with experiment and evaluation data |
@@ -293,7 +294,7 @@ ResNet50 is a 50-layer residual network. Its residual connections help informati
 
 A residual connection provides a shortcut path around some layers. This helps make deeper networks easier to train.
 
-ResNet50 was trained as another model for comparison. In the application, it is used as a secondary model when the user reports that the primary prediction is incorrect.
+ResNet50 was trained as another model for offline comparison. It is not loaded or executed by the current deployed application.
 
 Saved final model:
 
@@ -467,59 +468,51 @@ Relevant files:
 
 # 12. Application Architecture
 
-The application is divided into three main parts:
+The deployed application has three main components: a vanilla HTML/CSS/JavaScript frontend, a FastAPI backend hosted on Render, and managed cloud services for object storage and structured data.
 
-## Frontend
-
-The frontend is the web page the user interacts with. It allows the user to upload an image, view the prediction and Grad-CAM output, and submit feedback.
-
-## Backend
-
-The backend receives requests from the frontend. It validates the image, calls the prediction functions, saves image files, communicates with MySQL and returns JSON responses.
-
-## Database and file storage
-
-MySQL stores structured information such as prediction details and feedback. The uploaded image and Grad-CAM image are stored as files in the backend storage directories. Their paths are recorded in the database rather than storing the image bytes directly in database columns.
+- **Frontend:** accepts an X-ray image, displays prediction results and Grad-CAM, and submits feedback.
+- **Backend:** validates uploads, preprocesses images, runs MobileNetV2, generates Grad-CAM, uploads image assets, and saves records.
+- **Model:** only the final MobileNetV2 model is loaded for live inference.
+- **Supabase Storage:** stores the original uploaded X-ray and Grad-CAM output in the `pneumoscan-images` bucket.
+- **TiDB Cloud:** stores structured prediction and feedback records, including storage object paths. TiDB is compatible with the MySQL protocol.
 
 Simplified architecture:
 
 ```text
-                 USER
-                  |
-                  v
-          FRONTEND (HTML/CSS/JS)
-                  |
-             HTTP requests
-                  |
-                  v
-            FASTAPI BACKEND
-             /           \
-            /             \
-           v               v
-    IMAGE PROCESSING     MYSQL DATABASE
-           |
-           v
-     MOBILENETV2 MODEL
-           |
-       Prediction
-           |
-           v
-        GRAD-CAM
-           |
-           v
-    Result returned to frontend
-
- If feedback says prediction is incorrect:
-           |
-           v
-   BASELINE CNN + RESNET50
-           |
-           v
-   Secondary model results
-           |
-           v
-       MYSQL + FRONTEND
+USER / WEB BROWSER
+        |
+        v
+FRONTEND (HTML / CSS / JAVASCRIPT)
+        |
+        | HTTP requests
+        v
+FASTAPI BACKEND (RENDER / DOCKER)
+        |
+        +---- Validate upload (JPEG/PNG, max 10 MB)
+        |
+        +---- Preprocess image (224 x 224 RGB)
+        |             |
+        |             v
+        |       MOBILENETV2 (ONLY ACTIVE MODEL)
+        |             |
+        |             v
+        |       Prediction and probabilities
+        |             |
+        |             v
+        |          GRAD-CAM
+        |
+        +---- Upload original X-ray and Grad-CAM
+        |             |
+        |             v
+        |       SUPABASE STORAGE
+        |
+        +---- Save prediction and feedback records
+                      |
+                      v
+                 TIDB CLOUD
 ```
+
+The current deployment intentionally excludes Baseline CNN and ResNet50 model files from the Docker image. This reduces the deployed model footprint and avoids loading secondary models during feedback.
 
 # 13. Backend: FastAPI
 
@@ -531,12 +524,7 @@ The main backend file is:
 
 `backend/main.py`
 
-The backend also creates two storage directories:
-
-- `backend/storage/uploads/`
-- `backend/storage/gradcam/`
-
-These are used for uploaded X-ray files and generated Grad-CAM overlays.
+The backend uploads the original X-ray and generated Grad-CAM output to the Supabase Storage bucket `pneumoscan-images`. TiDB stores the associated object paths/identifiers rather than image binaries.
 
 ## Main routes
 
@@ -544,7 +532,7 @@ These are used for uploaded X-ray files and generated Grad-CAM overlays.
 |---|---|---|
 | `/` | GET | Serves the frontend's `index.html` page |
 | `/predict` | POST | Receives an image and returns the primary prediction and Grad-CAM URLs |
-| `/feedback` | POST | Saves user feedback and, when needed, runs the secondary models |
+| `/feedback` | POST | Validates and saves user feedback; no secondary model inference is performed |
 
 ## What is an HTTP POST request?
 
@@ -615,30 +603,13 @@ The model-loading logic is in:
 
 `backend/model_loader.py`
 
-The application uses saved `.keras` files instead of retraining models whenever the application starts.
+The current application loads only the saved MobileNetV2 model:
 
-Model paths:
+`mobilenetv2_results/mobilenetv2_final_model.keras`
 
-| Model key | Saved model path |
-|---|---|
-| `mobilenetv2` | `mobilenetv2_results/mobilenetv2_final_model.keras` |
-| `baseline_cnn` | `baseline_cnn_results/baseline_cnn_final.keras` |
-| `resnet50` | `resnet50_results/resnet50_final_model.keras` |
+The model is loaded lazily and cached so that the application does not reload it for every prediction request. The application does not train a model at startup. Baseline CNN and ResNet50 are not loaded by the current deployment.
 
-## Why use lazy loading and caching?
-
-Loading a neural network can take time and memory.
-
-The model loader keeps a dictionary named `models`. When a model is requested:
-
-1. It checks whether the model is already loaded.
-2. If it is loaded, the existing model object is returned.
-3. If it is not loaded, the model file is checked and loaded.
-4. The loaded model is stored in the dictionary for reuse.
-
-This is called caching. It avoids repeatedly loading the same model for every request.
-
-MobileNetV2 is loaded for the primary prediction. The Baseline CNN and ResNet50 are loaded when the secondary-model workflow requires them.
+The root `Dockerfile` copies only the MobileNetV2 final model. The `.dockerignore` file excludes the Baseline CNN and ResNet50 result directories from the Docker build context.
 
 # 16. Frontend
 
@@ -659,44 +630,29 @@ Its main responsibilities are:
 5. Display the uploaded image and Grad-CAM overlay.
 6. Allow the user to confirm or disagree with the prediction.
 7. Ask for a suggested class when the user marks a prediction incorrect.
-8. Display secondary-model results when the backend returns them.
+8. Display the feedback confirmation after the backend saves the response.
 
 The frontend does not train models. It only provides the user interface and communicates with the backend.
 
-# 17. MySQL Database
+# 17. TiDB Database and Supabase Storage
 
-MySQL is used to store the structured records generated by the application.
+The application uses two managed cloud services for persistence:
 
-The database connection and query functions are implemented in:
+- **TiDB Cloud:** a MySQL-compatible relational database for prediction and feedback records.
+- **Supabase Storage:** object storage for the original uploaded X-ray images and generated Grad-CAM outputs.
 
-`backend/database.py`
-
-The connection settings are read from the root `.env` file using `python-dotenv`.
-
-The application expects these environment variable names:
-
-```env
-MYSQL_HOST=localhost
-MYSQL_PORT=3306
-MYSQL_USER=your_mysql_username
-MYSQL_PASSWORD=your_mysql_password
-MYSQL_DATABASE=your_database_name
-```
-
-Use your own local values. Do not publish real database passwords or secrets in GitHub.
+The database connection/query logic is implemented in `backend/database.py`. The backend uses environment-based configuration. Keep database credentials and Supabase secrets private; do not commit `.env` or paste secret values into documentation.
 
 ## 17.1 Predictions table
 
-The `predictions` table stores the primary prediction record.
-
-The fields used by the application include:
+The `predictions` table stores the primary MobileNetV2 prediction record. The application fields include:
 
 | Field | Purpose |
 |---|---|
 | `prediction_id` | Unique identifier for a prediction |
-| `image_path` | Location of the uploaded X-ray image |
-| `gradcam_path` | Location of the Grad-CAM overlay |
-| `predicted_class` | Primary model's predicted class |
+| `image_path` | Supabase object path/identifier for the uploaded X-ray |
+| `gradcam_path` | Supabase object path/identifier for the Grad-CAM output |
+| `predicted_class` | MobileNetV2 predicted class |
 | `confidence` | Confidence percentage for the selected class |
 | `pneumonia_probability` | Model's PNEUMONIA probability |
 
@@ -704,82 +660,50 @@ The prediction ID is generated by the backend using a UUID.
 
 ## 17.2 Feedback table
 
-The `feedback` table stores the user's response to the primary prediction.
-
-Fields used by the application:
+The `feedback` table stores the user's response to a prediction.
 
 | Field | Purpose |
 |---|---|
 | `prediction_id` | Links feedback to the prediction |
-| `is_correct` | Whether the user says the prediction is correct |
+| `is_correct` | Whether the user says the prediction appears correct |
 | `suggested_class` | User's suggested class when the prediction is marked incorrect |
 
-The suggested class is user-provided feedback. It is not automatically treated as a verified label.
+The suggested class is user-provided feedback, not a verified clinical label. Feedback is stored only; it does not trigger model inference or model retraining.
 
-## 17.3 Model predictions table
+## 17.3 Supabase Storage bucket
 
-The `model_predictions` table stores the secondary-model outputs.
-
-Fields used by the application:
-
-| Field | Purpose |
-|---|---|
-| `prediction_id` | Links the result to the original prediction |
-| `model_name` | Identifies the secondary model |
-| `predicted_class` | Secondary model's predicted class |
-| `confidence` | Confidence percentage for that model's selected class |
-| `pneumonia_probability` | That model's PNEUMONIA probability |
+The configured bucket is named `pneumoscan-images`. It stores the original uploaded X-ray and the generated Grad-CAM overlay. The database stores object paths/identifiers rather than image bytes. The bucket is configured for JPEG/PNG uploads with a 10 MB file-size limit.
 
 ## 17.4 Why store image paths instead of image bytes?
 
-The image files are stored in the backend's controlled storage folders. MySQL stores their paths.
-
-This keeps large image files outside the relational tables while allowing each prediction record to refer to its image and Grad-CAM output.
+Keeping image objects in object storage avoids placing large binary image data directly into relational database rows. TiDB stores the identifiers/paths needed to associate each image asset with its prediction record.
 
 ## 17.5 Database helper functions
 
-| Function | Purpose |
-|---|---|
-| `get_db_connection()` | Creates a MySQL connection using environment settings |
-| `save_prediction()` | Inserts the primary prediction record |
-| `save_feedback()` | Inserts user feedback |
-| `save_model_predictions()` | Inserts the secondary-model outputs |
-| `get_prediction_image_path()` | Retrieves the saved image path for a prediction ID |
+The current database layer includes functions for creating a connection, saving a prediction, saving feedback, and retrieving the image path associated with a prediction. Secondary-model persistence is not part of the active workflow.
 
-The write operations commit their changes and close database resources. The project's updated transaction-handling implementation also uses rollback when a write operation fails.
+# 18. Feedback Workflow
 
-# 18. Feedback and Secondary Model Workflow
-
-The feedback feature is one of the application's additional workflows.
-
-The primary model is MobileNetV2. The other two models are not automatically required for every image.
+Feedback is deliberately lightweight in the current deployment. It records the user's response without invoking additional neural networks.
 
 ## Case A: User confirms the prediction
 
 1. The frontend sends the prediction ID and `is_correct = true`.
 2. The backend checks that the prediction ID exists.
-3. The backend saves the feedback.
-4. The backend returns a confirmation response.
-5. The secondary models are not run.
+3. The backend saves the feedback in TiDB.
+4. The backend returns a success response.
 
 ## Case B: User marks the prediction incorrect
 
 1. The frontend sends the prediction ID and `is_correct = false`.
-2. The frontend also sends a suggested class: NORMAL or PNEUMONIA.
-3. The backend validates the feedback.
-4. The backend saves the feedback.
-5. The backend retrieves the original uploaded image path.
-6. The saved image is read.
-7. The Baseline CNN and ResNet50 are loaded if they are not already cached.
-8. Both models make predictions.
-9. Their predicted classes, confidence values and pneumonia probabilities are saved in MySQL.
-10. The secondary predictions are returned to the frontend.
+2. The frontend also sends a suggested class: `NORMAL` or `PNEUMONIA`.
+3. The backend validates the suggested class and prediction reference.
+4. The backend saves the feedback in TiDB.
+5. The backend returns a success response. No saved image is reloaded and no secondary model is executed.
 
-## Why use this workflow?
+The response includes `feedback_saved: true` and `secondary_models_run: false`. The latter is retained for frontend compatibility and explicitly indicates that secondary inference did not occur.
 
-It demonstrates how multiple trained models can be integrated into one application and how a user feedback event can trigger additional model evaluation.
-
-However, the secondary models are not an independent medical review. Their agreement with one another or with the user's suggested class does not establish a medically correct label.
+A user's response is not a medically verified label. It is not used to update model weights or claim a confirmed diagnosis.
 
 # 19. Complete Application Workflow
 
@@ -821,22 +745,23 @@ Save Trained Models and Evaluation Results
 ## During application use
 
 ```text
-User selects a chest X-ray
+User selects a chest X-ray (JPEG/PNG, maximum 10 MB)
           |
           v
 Frontend sends image to FastAPI
           |
           v
-Backend validates and preprocesses image
+Backend validates and preprocesses to 224 x 224 RGB
           |
           v
-MobileNetV2 predicts the class
+MobileNetV2 predicts the class and probabilities
           |
           v
 Grad-CAM creates a visual overlay
           |
-          v
-Backend saves image and prediction record
+          +---- Upload original image and overlay to Supabase Storage
+          |
+          +---- Save prediction metadata and object paths in TiDB Cloud
           |
           v
 Frontend displays result
@@ -844,118 +769,59 @@ Frontend displays result
           v
 User submits feedback
           |
-          +-----------------------------+
-          |                             |
-     Prediction confirmed         Prediction marked incorrect
-          |                             |
-          v                             v
-    Save feedback              Run Baseline CNN and ResNet50
-                                        |
-                                        v
-                              Save secondary predictions
-                                        |
-                                        v
-                              Return results to frontend
+          v
+Backend validates and saves feedback in TiDB Cloud
+          |
+          v
+Return feedback confirmation (no secondary inference)
 ```
 
 # 20. Project Directory Structure
 
-The following is a simplified view of the meaningful project structure. It intentionally does not list every dataset image or virtual-environment package.
+The workspace contains both the application and the offline training/evaluation artifacts. The production Docker image is intentionally smaller: it includes the application runtime and the final MobileNetV2 model only.
 
 ```text
 Pneumonia Detection/
-│
 ├── backend/
 │   ├── __init__.py
 │   ├── database.py
 │   ├── main.py
 │   ├── model_loader.py
 │   ├── prediction.py
-│   ├── requirements.txt
-│   └── storage/
-│       ├── uploads/
-│       └── gradcam/
-│
-├── baseline_cnn_results/
-│   ├── baseline_cnn_final.keras
-│   ├── evaluation_metrics.json
-│   ├── classification_report.json
-│   ├── confusion_matrix.csv
-│   ├── confusion_matrix.png
-│   ├── roc_curve.png
-│   ├── test_predictions.csv
-│   └── training history and logs
-│
-├── datasets/
-│   └── chest_xray/
-│       ├── train/
-│       │   ├── NORMAL/
-│       │   └── PNEUMONIA/
-│       ├── val/
-│       │   ├── NORMAL/
-│       │   └── PNEUMONIA/
-│       └── test/
-│           ├── NORMAL/
-│           └── PNEUMONIA/
-│
+│   └── requirements.txt
 ├── frontend/
 │   ├── index.html
 │   ├── script.js
 │   └── style.css
-│
-├── gradcam_results/
-│   ├── sample visualizations
-│   ├── batch results
-│   └── result CSV files
-│
-├── manifests/
-│   ├── chest_xray_manifest.csv
-│   ├── train_manifest.csv
-│   ├── val_manifest.csv
-│   └── test_manifest.csv
-│
 ├── mobilenetv2_results/
-│   ├── mobilenetv2_final_model.keras
-│   ├── model metrics and reports
-│   ├── confusion matrices
-│   ├── learning curves
-│   ├── training histories
-│   └── prediction files
-│
+│   └── mobilenetv2_final_model.keras
+├── baseline_cnn_results/       # Offline experiment artifacts
+├── resnet50_results/           # Offline experiment artifacts
+├── gradcam_results/            # Notebook/experiment visualizations
+├── datasets/                   # Local training dataset; not required in production
+├── manifests/                  # Saved dataset split manifests
 ├── Notebooks/
 │   ├── EDA & baseline_cnn.ipynb
-│   ├── Final_Model_Evaluation.ipynb
-│   ├── GradCAM_Visualization.ipynb
 │   ├── MobileNetV2_Experiment.ipynb
-│   └── ResNet50_Experiment.ipynb
-│
-├── resnet50_results/
-│   ├── resnet50_final_model.keras
-│   ├── model metrics and reports
-│   ├── confusion matrices
-│   ├── learning curves
-│   └── training histories
-│
-├── .env
-├── .gitignore
+│   ├── ResNet50_Experiment.ipynb
+│   ├── GradCAM_Visualization.ipynb
+│   └── Final_Model_Evaluation.ipynb
 ├── docs/screenshots/
+├── gradcam_utils.py
 ├── Dockerfile
 ├── .dockerignore
 ├── .env.example
-├── final_model_comparison.csv
-├── final_model_selection.json
-├── gradcam_utils.py
-├── LICENSE
-├── README.md
+├── .gitignore
 ├── requirements_tf210.txt
+├── README.md
 └── DOCUMENTATION.md
 ```
 
-Some generated files and runtime folders may not be present in a fresh GitHub checkout. The dataset, environment variables, trained model artifacts and storage folders need to be handled according to the setup instructions and repository distribution plan.
+The actual workspace may contain additional logs, metrics, notebooks, or temporary files. Do not commit `.env`, virtual-environment folders, private credentials, or datasets unless redistribution is permitted. The deployment build includes only `mobilenetv2_results/mobilenetv2_final_model.keras` from the model-result directories; Baseline CNN and ResNet50 are not required at runtime.
 
 # 21. Environment Setup and Running the Project
 
-These steps describe the local Windows development setup used for the project. They assume that Python 3.10.11, the required TensorFlow environment and MySQL are available.
+These steps describe the local Windows development setup used for the project. They assume Python 3.10.11 and the compatible TensorFlow environment are available, along with valid Supabase and TiDB Cloud credentials.
 
 ## 21.1 Activate the virtual environment
 
@@ -989,33 +855,24 @@ The root-level TensorFlow environment requirements file is:
 
 Use the dependency file appropriate to the environment being prepared. Avoid installing packages into a different Python interpreter by mistake.
 
-## 21.3 Configure MySQL
+## 21.3 Configure Supabase and TiDB Cloud
 
-1. Start the MySQL server.
-2. Create the project database if it does not already exist.
-3. Ensure the required tables are created.
-4. Add the local connection values to the root `.env` file.
-5. Do not commit `.env` to GitHub.
+1. Configure the Supabase project and the `pneumoscan-images` Storage bucket.
+2. Configure the TiDB Cloud database and ensure the `predictions` and `feedback` tables match the backend database code.
+3. Add the required Supabase and TiDB connection values to your private local `.env` file or environment.
+4. Do not commit `.env` or expose service-role/database credentials.
 
-The table names used by the Python code are:
+The deployed application uses TiDB Cloud through its MySQL-compatible connection. It does not require a locally running MySQL server. The current feedback flow does not use secondary-model prediction records.
 
-- `predictions`
-- `feedback`
-- `model_predictions`
+## 21.4 Check the active trained model
 
-The exact SQL schema should be maintained alongside the database setup instructions if the schema is distributed separately.
-
-## 21.4 Check trained model files
-
-The model loader expects these exact paths:
+The current model loader expects this exact path:
 
 ```text
 mobilenetv2_results/mobilenetv2_final_model.keras
-baseline_cnn_results/baseline_cnn_final.keras
-resnet50_results/resnet50_final_model.keras
 ```
 
-If a model file is missing, the model loader raises a file-not-found error. The application does not train a replacement model automatically.
+If this file is missing, model loading fails. The application does not train a replacement model automatically. Baseline CNN and ResNet50 artifacts are not required to run the current application.
 
 ## 21.5 Run the backend
 
@@ -1050,7 +907,7 @@ This section is intended as a quick study guide.
 | CNN | Neural network designed to learn image features |
 | Transfer learning | Reusing knowledge from a previously trained model |
 | MobileNetV2 | Efficient CNN architecture selected as the primary model |
-| ResNet50 | Deep residual CNN used as a comparison and secondary model |
+| ResNet50 | Deep residual CNN trained for offline model comparison; not used in live inference |
 | Epoch | One complete pass through the training data |
 | Batch size | Number of samples processed before a training update |
 | Learning rate | Controls the size of model weight updates |
@@ -1068,7 +925,8 @@ This section is intended as a quick study guide.
 | Endpoint | A specific API route such as `/predict` |
 | JSON | Format used to exchange structured data |
 | UUID | Identifier designed to be unique, used for prediction records |
-| MySQL | Relational database used to store application records |
+| TiDB Cloud | MySQL-compatible relational database used to store application records |
+| Supabase Storage | Object storage for uploaded X-rays and Grad-CAM images |
 | Environment variable | Configuration value kept outside the source code |
 | Model caching | Keeping a loaded model in memory for reuse |
 
@@ -1090,7 +948,7 @@ This section is intended as a quick study guide.
 14. Why is the model cached after loading?
 15. What is the role of FastAPI?
 16. Why does the frontend communicate with the backend instead of loading the model itself?
-17. Why are image paths stored in MySQL instead of image bytes?
+17. Why are Supabase object paths stored in TiDB instead of image bytes?
 18. What happens when a user marks a prediction as incorrect?
 19. Why is user feedback not automatically ground truth?
 20. Why should `.env` and virtual-environment folders not be committed to GitHub?
@@ -1106,9 +964,10 @@ The integrated application was tested using the following scenarios:
 - Generating and displaying Grad-CAM.
 - Submitting feedback that confirms the prediction.
 - Submitting feedback that marks the prediction incorrect.
-- Running and displaying the secondary-model outputs.
 - Refreshing the application.
-- Checking that prediction and feedback records are saved in MySQL.
+- Checking that prediction and feedback records are saved in TiDB Cloud.
+- Checking that original and Grad-CAM images are uploaded to Supabase Storage.
+- Checking that one user action creates only one corresponding API request/record.
 
 The user also reported testing the upload validation and file-size restriction. The configured application behaviour includes accepting JPEG and PNG images and a 10 MB upload limit.
 
@@ -1162,9 +1021,9 @@ If you need to revise the whole project quickly, remember this sequence:
 8. Grad-CAM was added to visualize regions that influenced the primary model's output.
 9. FastAPI provides the backend endpoints.
 10. HTML, CSS and JavaScript provide the frontend.
-11. MySQL stores prediction records, feedback and secondary-model results.
-12. Uploaded images and Grad-CAM overlays are stored as files; their paths are recorded in MySQL.
-13. When feedback says the primary prediction is incorrect, the Baseline CNN and ResNet50 are run.
+11. TiDB Cloud stores prediction records and user feedback.
+12. Supabase Storage stores uploaded images and Grad-CAM overlays; their object paths are recorded in TiDB.
+13. Feedback is saved directly and does not run Baseline CNN or ResNet50.
 14. The application is an educational prototype, not a clinically validated diagnostic system.
 
 ---
@@ -1182,7 +1041,7 @@ If you need to revise the whole project quickly, remember this sequence:
 | `backend/main.py` | API routes and application workflow |
 | `backend/prediction.py` | Image preprocessing and model inference |
 | `backend/model_loader.py` | Loading and caching saved models |
-| `backend/database.py` | MySQL connection and database operations |
+| `backend/database.py` | TiDB/MySQL-compatible connection and database operations |
 | `frontend/index.html` | Frontend structure |
 | `frontend/style.css` | Frontend styling |
 | `frontend/script.js` | Frontend interactions and API calls |
