@@ -32,18 +32,76 @@
   let currentImageSrc =
     "https://lh3.googleusercontent.com/aida/ALJJyrB3uhubU7DV85gbG2HQoLWHdeEcK4t7CgFJt8K4qE81fRAYwQbUmXaUFQ9-hESxD9zI2mQfyHx-3-iHbcVhYVCCuObhp9epQ3TrWTUAwGJmkZq2KOhKsIj5uqmcmzcgAp4ISDySLffvv5boypJIb7AcSEIcOWpWwFJh-CMO5m59cf3EXVtBFzs9t7FSOVogMmgjiQCb8bXsRaXuObtj2L8ehwv3QXbMdY7xcvDeHrNc3mxhQQS4Qc2S";
   let sampleToggle = false;
+  let currentPredictionId = null;
 
   function resetFeedback() {
+    // Hide feedback-related panels
     correctionPanel.hidden = true;
     feedbackConfirmation.hidden = true;
+    feedbackConfirmation.textContent = "";
+
+    // Reset Yes and No buttons
+    feedbackYesBtn.disabled = false;
+    feedbackNoBtn.disabled = false;
 
     feedbackYesBtn.classList.remove("bg-accent-light", "border-accent-border");
+
     feedbackNoBtn.classList.remove("bg-accent-light", "border-accent-border");
 
+    // Reset radio selections
     const radios = document.querySelectorAll('input[name="correct-label"]');
-    radios.forEach(function (r) {
-      r.checked = false;
+
+    radios.forEach(function (radio) {
+      radio.checked = false;
     });
+
+    // Reset submit button
+    submitFeedbackBtn.disabled = false;
+    submitFeedbackBtn.textContent = "Submit Feedback";
+  }
+
+  function resetPreviousPrediction() {
+    // Clear previous prediction ID
+    currentPredictionId = null;
+
+    // Hide previous result sections
+    resultSection.hidden = true;
+    gradcamSection.hidden = true;
+    feedbackSection.hidden = true;
+
+    // Reset predicted class
+    predictedClassEl.textContent = "";
+
+    // Reset confidence
+    confidenceValueEl.textContent = "";
+    confidenceBarEl.style.width = "0%";
+
+    // Reset progress bar accessibility value
+    const progressBar = confidenceBarEl.parentElement;
+    progressBar.setAttribute("aria-valuenow", "0");
+
+    // Restore default result styling
+    resultBox.className =
+      "bg-light-surface border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md";
+
+    predictedClassEl.className =
+      "font-headline text-headline-lg text-light-primary";
+
+    confidenceValueEl.className =
+      "font-headline text-headline-lg text-light-primary tabular-nums";
+
+    confidenceBarEl.className =
+      "h-full bg-light-primary transition-all duration-state-change";
+
+    // Clear old Grad-CAM overlay
+    document.getElementById("gradcam-overlay").removeAttribute("src");
+
+    // Reset feedback interface
+    resetFeedback();
+
+    // Reset Analyse button
+    analyseBtn.disabled = false;
+    analyseBtn.textContent = "Analyse X-ray";
   }
 
   function handleFile(file) {
@@ -61,6 +119,8 @@
     const reader = new FileReader();
 
     reader.onload = function (e) {
+      resetPreviousPrediction();
+
       currentImageSrc = e.target.result;
 
       previewImage.src = currentImageSrc;
@@ -68,11 +128,6 @@
       previewFilename.textContent = file.name;
 
       previewSection.hidden = false;
-      resultSection.hidden = true;
-      gradcamSection.hidden = true;
-      feedbackSection.hidden = true;
-
-      resetFeedback();
     };
 
     reader.readAsDataURL(file);
@@ -149,8 +204,6 @@
 
     resetFeedback();
   });
-
-  let currentPredictionId = null;
 
   analyseBtn.addEventListener("click", async function () {
     const file = fileInput.files[0];
@@ -271,7 +324,7 @@
       correctionPanel.hidden = true;
       feedbackConfirmation.hidden = false;
       feedbackConfirmation.textContent =
-        "Thank you. Your feedback has been recorded for this educational project.";
+        "Thank you. Your feedback has been recorded.";
 
       feedbackNoBtn.disabled = true;
     } catch (error) {
@@ -330,9 +383,8 @@
       feedbackConfirmation.hidden = false;
 
       feedbackConfirmation.textContent =
-        "Your feedback has been saved successfully. Secondary models have been evaluated.";
+        "Your feedback has been saved successfully.";
 
-      console.log("Secondary model results:", data.secondary_predictions);
     } catch (error) {
       alert(error.message);
     } finally {

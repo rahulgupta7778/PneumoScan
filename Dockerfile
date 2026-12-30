@@ -21,13 +21,9 @@ COPY backend/ /app/backend/
 COPY frontend/ /app/frontend/
 COPY gradcam_utils.py /app/gradcam_utils.py
 
-RUN mkdir -p /app/mobilenetv2_results \
-    /app/baseline_cnn_results \
-    /app/resnet50_results
+RUN mkdir -p /app/mobilenetv2_results
 
 COPY mobilenetv2_results/mobilenetv2_final_model.keras /app/mobilenetv2_results/
-COPY baseline_cnn_results/baseline_cnn_final.keras /app/baseline_cnn_results/
-COPY resnet50_results/resnet50_final_model.keras /app/resnet50_results/
 
 EXPOSE 8000
 

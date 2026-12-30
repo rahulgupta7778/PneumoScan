@@ -10,15 +10,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from typing import Optional, Literal
 
-from backend.prediction import (
-    predict_image,
-    predict_with_secondary_models
-)
-
+from backend.prediction import predict_image
 from backend.database import (
     save_prediction,
     save_feedback,
-    save_model_predictions,
     get_prediction_image_path
 )
 
@@ -298,36 +293,8 @@ def submit_feedback(feedback: FeedbackRequest):
         suggested_class=feedback.suggested_class
     )
 
-    if feedback.is_correct:
-        return {
-            "message": "Thank you for confirming the prediction.",
-            "secondary_models_run": False
-        }
-
-    # Retrieve original X-ray from Supabase
-    image_path = prediction_record["image_path"]
-
-    try:
-        image_bytes = download_file(image_path)
-
-    except Exception:
-        raise HTTPException(
-            status_code=500,
-            detail="Unable to retrieve original image from storage."
-        )
-
-    # Run secondary models
-    secondary_results = predict_with_secondary_models(
-        image_bytes
-    )
-
-    save_model_predictions(
-        feedback.prediction_id,
-        secondary_results
-    )
-
     return {
-        "message": "Feedback saved and secondary models evaluated.",
-        "secondary_models_run": True,
-        "secondary_predictions": secondary_results
+        "message": "Thank you! Your feedback has been saved successfully.",
+        "feedback_saved": True,
+        "secondary_models_run": False
     }

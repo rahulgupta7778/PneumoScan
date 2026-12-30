@@ -31,14 +31,14 @@ show_structure.py
 # Training outputs and intermediate checkpoints
 gradcam_results/
 manifests/
-baseline_cnn_results/*
-!baseline_cnn_results/baseline_cnn_final.keras
 
+# Exclude secondary models completely
+baseline_cnn_results/
+resnet50_results/
+
+# Keep only the final MobileNetV2 model
 mobilenetv2_results/*
 !mobilenetv2_results/mobilenetv2_final_model.keras
-
-resnet50_results/*
-!resnet50_results/resnet50_final_model.keras
 
 # Generated files and temporary data
 *.log
